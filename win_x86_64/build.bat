@@ -1,12 +1,12 @@
 @echo off
 echo ===================================
-echo Building Pure ASM Discord Bot...
+echo Building Dissembly...
 echo ===================================
 
 echo [1/2] Compiling Assembly Logic using NASM...
 nasm -f win64 main.asm -o main.obj
 if %errorlevel% neq 0 (
-    echo [Error] Failed to compile logic.asm
+    echo [Error] Failed to compile main.asm
     exit /b %errorlevel%
 )
 

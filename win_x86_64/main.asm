@@ -20,6 +20,7 @@ section .bss
     inputBuffer  resb 256   ; ユーザーが入力した文字を保存するためのバッファ(256バイト)
     bytesRead    resd 1     ; ReadFileで何文字読み取れたかを保存する変数(32bit)
     bytesWritten resd 1     ; WriteConsoleで何文字書き込めたかを保存する変数(32bit)
+    dyn_payload  resb 512   ; 動的ペイロード用のバッファ
 
     ; ---------------------------------------------------------------------------------
     ; マクロ定義: UTF-16文字列 (Windows API用) をきれいに宣言するためのマクロ
@@ -56,22 +57,18 @@ section .bss
 ; .data セクション: 初期化済みのデータ（文字列や定数）
 ; =================================================================================
 section .data
-    msg_title     db "==========================================", 10
-                  db "  Pure ASM-Driven Discord Network Node!   ", 10
-                  db " NO C++ REQUIRED - 100%% x64 NASM + Win32  ", 10
-                  db "==========================================", 10
-                  db "Type '!ping' or '!hello'. Type 'exit' to quit.", 10, 0
+    msg_title     db "=========================================", 10
+                  db "         Welcome to Dissembly!!!         ", 10
+                  db "=========================================", 10
+                  db "Type '!ping', or 'send <msg>'. Type 'exit' to quit.", 10, 0
     prompt        db 10, "> ", 0
     prompt_len    equ $ - prompt - 1
     
-    msg_unknown   db "[ASM Module] No specific action required for this message.", 10, 0
+    msg_unknown   db "[ASM Module] Unknown command.", 10, 0
     fmt_success   db "[ASM Network] HTTPS Req Sent. Message delivered! (Status OK)", 10, 0
     fmt_error     db "[ASM Error] Failed at %s, Error Code: %d", 10, 0
 
-    ; ---------------------------------------------------------------------------------
     ; 外部ファイルからの設定情報の読み込み (.env.inc)
-    ; これによりTokenなどをソースコード(main.asm)に直書きしなくて済みます。
-    ; ---------------------------------------------------------------------------------
     %include ".env.inc"
 
     ; --- WinHTTP 通信用定数 (UTF-16 ワイド文字) ---
@@ -99,6 +96,11 @@ section .data
     
     payload_hello db '{"content": "Hello! Input loops and Network stack running purely on NASM."}', 0
     payload_hello_len equ $ - payload_hello - 1
+
+    json_prefix  db '{"content": "', 0
+    json_prefix_len equ $ - json_prefix - 1
+    json_suffix  db '"}', 0
+    json_suffix_len equ $ - json_suffix - 1
 
     ; --- エラーメッセージ名 ---
     msg_open      db "WinHttpOpen", 0
@@ -219,17 +221,18 @@ ProcessMessage:
 
     ; --- "!ping" の判定 ---
     cmp byte [rbx], '!'
-    jne .chk_hello
+    jne .chk_send
     cmp byte [rbx+1], 'p'
-    jne .chk_hello
+    jne .chk_send
     cmp byte [rbx+2], 'i'
-    jne .chk_hello
+    jne .chk_send
     cmp byte [rbx+3], 'n'
-    jne .chk_hello
+    jne .chk_send
     cmp byte [rbx+4], 'g'
-    jne .chk_hello
+    jne .chk_send
     cmp byte [rbx+5], 0         ; 次がNull文字(文字列の終わり)か？
-    jne .chk_hello
+    ; jne命令は「Jump if Not Equal」の略で、前の比較命令（例：cmp）の結果が等しくない場合に指定されたラベル（.chk_send）へジャンプします。
+    jne .chk_send
 
     ; "!ping" だった場合は、送信用JSONをセットして通信関数を呼ぶ
     lea rcx, [rel payload_pong] ; 第1引数: 送りたいPayloadのアドレス
@@ -237,26 +240,71 @@ ProcessMessage:
     call SendDiscordMessageASM  ; Discordへ送信！
     jmp .done
 
-.chk_hello:
-    ; --- "!hello" の判定 ---
-    cmp byte [rbx], '!'
+.chk_send:
+    ; --- "send " の判定 ---
+    cmp byte [rbx], 's'
     jne .unknown
-    cmp byte [rbx+1], 'h'
+    cmp byte [rbx+1], 'e'
     jne .unknown
-    cmp byte [rbx+2], 'e'
+    cmp byte [rbx+2], 'n'
     jne .unknown
-    cmp byte [rbx+3], 'l'
+    cmp byte [rbx+3], 'd'
     jne .unknown
-    cmp byte [rbx+4], 'l'
+    cmp byte [rbx+4], ' '
     jne .unknown
-    cmp byte [rbx+5], 'o'
+    cmp byte [rbx+5], '-'
     jne .unknown
-    cmp byte [rbx+6], 0
+    cmp byte [rbx+6], 'm'
+    jne .unknown
+    cmp byte [rbx+7], ' '
     jne .unknown
 
-    ; "!hello" だった場合
-    lea rcx, [rel payload_hello]
-    mov edx, payload_hello_len
+    ; "send " に一致した場合、続く文字列をJSONに動的結合して送信
+    lea rsi, [rbx+8]            ; rsi = 入力されたメッセージ本文の先頭ポインタ
+    lea rdi, [rel dyn_payload]  ; rdi = 動的ペイロードの書き込み先
+
+    ; 1. json_prefix ('{"content": "') をコピー
+    lea r8, [rel json_prefix]
+    mov r9d, json_prefix_len
+.copy_prefix:
+    mov al, byte [r8]
+    mov byte [rdi], al
+    inc r8
+    inc rdi
+    dec r9d
+    jnz .copy_prefix
+
+    ; 2. ユーザーの入力メッセージをコピー
+.copy_msg:
+    mov al, byte [rsi]
+    test al, al                 ; Null文字（終端）か？
+    jz .copy_suffix_start
+    mov byte [rdi], al
+    inc rsi
+    inc rdi
+    jmp .copy_msg
+
+.copy_suffix_start:
+    ; 3. json_suffix ('"}') をコピー
+    lea r8, [rel json_suffix]
+    mov r9d, json_suffix_len
+.copy_suffix:
+    mov al, byte [r8]
+    mov byte [rdi], al
+    inc r8
+    inc rdi
+    dec r9d
+    jnz .copy_suffix
+
+    ; Null文字を付加（必須ではないが安全のため）
+    mov byte [rdi], 0
+
+    ; 送信用引数のセット
+    lea rcx, [rel dyn_payload]  ; 第1引数: ペイロードのアドレス
+    lea rdx, [rel dyn_payload]
+    sub rdi, rdx                ; rdi = (現在のアドレス - 先頭アドレス) = ペイロードの長さ
+    mov rdx, rdi                ; 第2引数: 長さ
+    
     call SendDiscordMessageASM
     jmp .done
 
@@ -266,7 +314,7 @@ ProcessMessage:
     call printf
 
 .done:
-    ; 終了処理 (スタックを元に戻す)
+    ;終了処理 (スタックを元に戻す)
     add rsp, 8
     pop rbx
     mov rsp, rbp
