@@ -28,21 +28,20 @@ Windows向けに**すべてx64アセンブリ (NASM)** で書かれた、依存�
 
 ビルドする前に、`.env.inc` ファイルを作成し、ご自身のDiscord Botトークンと、送信先のチャンネルIDを設定する必要があります。
 
-1. `.env.inc` ファイルを作成します（既に作成されている場合はスキップ）。
+1. `.env.inc` ファイルを作成します
 
 2. `.env.inc` を開き、以下のマクロ定義を編集します：
+   ```; .env.inc - Discord Configuration
+      ; このファイルは絶対にGitHubなどの公開リポジトリにはコミットしないでください (Add to .gitignore)
+      ; --- Discord API Endpoint (UTF-16) ---
+      %define CONFIG_CHANNEL_ID "/api/v10/channels/YOUR_CHANNEL_ID/messages"
+      ; --- HTTP Headers (UTF-16) ---
+      ; "Authorization: Bot YOUR_TOKEN_HERE" の形式で指定します
+      %define CONFIG_BOT_TOKEN "Authorization: Bot YOUR_TOKEN"
+   ```
 
-   - `CONFIG_CHANNEL_ID` を送信先のDiscordチャンネルIDに書き換えます。
-
-     ```nasm
-     %define CONFIG_CHANNEL_ID "/api/v10/channels/YOUR_CHANNEL_ID/messages"
-     ```
-
-   - `CONFIG_BOT_TOKEN` をご自身のDiscord Botトークンに書き換えます。
-
-     ```nasm
-     %define CONFIG_BOT_TOKEN "Authorization: Bot YOUR_BOT_TOKEN"
-     ```
+   - `YOUR_CHANNEL_ID` を送信先のDiscordチャンネルIDに書き換えます。
+   - `YOUR_TOKEN` をご自身のDiscord Botトークンに書き換えます。
 
 3. `.gitignore` ファイルに `.env.inc` を追加して、GitHubなどの公開リポジトリにコミットしないようにしてください。
 
