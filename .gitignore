@@ -1,0 +1,4 @@
+.env.inc
+*.exe
+*.obj
+readme_en.md
