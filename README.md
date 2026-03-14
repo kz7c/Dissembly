@@ -1,4 +1,4 @@
-# Pure Assembly Discord Network Node
+# Dissembly
 
 Windows向けに**すべてx64アセンブリ (NASM)** で書かれた、依存ライブラリゼロのベアメタルなDiscord Botです。
 
